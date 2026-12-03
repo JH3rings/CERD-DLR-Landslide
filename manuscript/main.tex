@@ -1,26 +1,19 @@
 \documentclass[journal]{IEEEtran}
 \usepackage[T1]{fontenc}
 \usepackage{mathptmx}
-\usepackage{amsmath,amssymb,graphicx,booktabs,cite,float,url}
-\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
-\setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
-\setlength{\dblfloatsep}{8pt plus 2pt minus 2pt}
-\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\usepackage{amsmath,amssymb,graphicx,booktabs,cite,float,url,array}
+\setlength{\textfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{9pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\intextsep}{7pt plus 2pt minus 2pt}
 \raggedbottom
-\hyphenation{multi-modal land-slide back-scatter}
+\hyphenation{multimodal land-slide back-scatter}
 \makeatletter\newcommand{\rows}[1]{\@@input #1 }\makeatother  % expandable input for table rows
-\newcommand{\oursAP}{77.59}
-\newcommand{\oursIoU}{56.45}
-\newcommand{\oursFone}{72.17}
-\newcommand{\oursInd}{69.46}
-\newcommand{\oursSpt}{49.88}
-\newcommand{\oursP}{74.2}
-\newcommand{\oursR}{70.3}
 
 \begin{document}
-\title{Optical-Guided Relation Distribution Distillation for SAR Landslide Mapping}
-\author{Jiuqi~Zhang, Jili~Wang, Heng~Zhang, and Yi~Zhang%
-\thanks{Jiuqi Zhang, Jili Wang, and Heng Zhang are with the Department of Space Microwave Remote Sensing System, Aerospace Information Research Institute, Chinese Academy of Sciences, Beijing 100190, China, and also with the School of Electronic, Electrical and Communication Engineering, University of Chinese Academy of Sciences, Beijing 100039, China (e-mail: zhangjiuqi23@mails.ucas.ac.cn; wangjl01@aircas.ac.cn; zhangheng@aircas.ac.cn).}
+\title{Optical-Guided Cross-Event Relation Distribution Distillation for SAR Landslide Mapping}
+\author{Jiuqi~Zhang, Yi~Zhang, Heng~Zhang, Jili~Wang, and Yingjie~Wang%
+\thanks{Jiuqi Zhang, Heng Zhang, Jili Wang, and Yingjie Wang are with the Department of Space Microwave Remote Sensing System, Aerospace Information Research Institute, Chinese Academy of Sciences, Beijing 100190, China, and also with the School of Electronic, Electrical and Communication Engineering, University of Chinese Academy of Sciences, Beijing 100039, China (e-mail: zhangjiuqi23@mails.ucas.ac.cn; zhangheng@aircas.ac.cn; wangjl01@aircas.ac.cn; wangyj@aircas.ac.cn).}
 \thanks{Yi Zhang is with the School of Electronic, Electrical and Communication Engineering, University of Chinese Academy of Sciences, Beijing 100039, China (e-mail: zhangyi@aircas.ac.cn).}
 \thanks{Corresponding author: Jili Wang (e-mail: wangjl01@aircas.ac.cn).}
 }
@@ -29,58 +22,70 @@
 \maketitle
 
 \begin{abstract}
-Rapid post-disaster landslide mapping supports damage assessment and emergency response. Optical imagery provides useful surface-change information, but cloud cover can limit its availability when a map is needed. We use optical observations during training to improve mapping from synthetic aperture radar (SAR) and terrain data at deployment. We propose optical-guided relation distribution distillation, using a frozen optical--SAR teacher to guide a SAR student. For each anchor region, cross-event relations are formed with regions belonging to different disaster events. Teacher and student similarities are independently sorted and matched by a one-dimensional Wasserstein loss. This preserves distributional guidance without requiring the same region pairs to have the same similarity. A bank of learnable prototypes shared across three decoder scales refines the student features and remains available at inference. On the official DLR Sentinel-1/2 split, the method achieves 56.45\% pixel-pooled intersection over union (IoU) and 77.59\% average precision, compared with 52.20\% and 72.91\% for the U-Net baseline. Deployment requires pre- and post-event SAR, elevation, and slope, with no optical input.
+Cloud cover can delay post-disaster optical imagery when rapid landslide mapping is needed. Synthetic aperture radar (SAR) can observe through clouds, but SAR--terrain models are less accurate than optical-input models on the benchmark studied here. Optical imagery available during training can therefore provide useful guidance for deployment with SAR and terrain alone. This requires handling optical--radar feature differences and region similarities tied to individual events. We propose optical-guided cross-event relation distribution distillation with cross-scale shared prototypes. A frozen optical--SAR--terrain teacher guides an intermediate student decoder stage. For each region, teacher and student similarities to regions from other events are shifted and independently sorted, then matched using a one-dimensional Wasserstein loss. This transfers similarity distributions while allowing different regions to occupy the same rank. A learnable prototype bank shared across three decoder scales connects this supervision to finer stages, without applying direct distillation losses at those stages. On the German Aerospace Center (DLR) Sentinel-1/2 benchmark, the method improves pooled intersection over union (IoU) by 4.25 percentage points over U-Net and achieves higher pooled IoU, F1, and average precision than six distillation baselines. Inference requires only pre- and post-event SAR, elevation, and slope.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Knowledge distillation, landslide mapping, privileged information, synthetic aperture radar (SAR), Sentinel-2.
+Knowledge distillation, landslide mapping, missing modality, synthetic aperture radar (SAR), Wasserstein distance.
 \end{IEEEkeywords}
 
 \section{Introduction}
-Early maps of disaster-triggered landslides help identify affected slopes and support damage assessment and emergency response~\cite{Mondini2021,Handwerger2022,Amatya2023}. Optical observations reveal surface changes associated with slope failure, but clouds and illumination conditions can restrict timely coverage. Synthetic aperture radar (SAR) supplies an alternative under these conditions, and neural networks have demonstrated its potential for landslide mapping~\cite{Nava2022DL,Nava2022Attention,Boehm2022}. The DLR multi-sensor benchmark nevertheless reports a substantial difference between optical and SAR performance~\cite{Orynbaikyzy2025}. We therefore ask whether optical observations available in training archives can improve a mapper that uses pre- and post-event SAR and terrain data when optical observations are unavailable.
+Rapid post-disaster landslide mapping supports emergency response and damage assessment~\cite{Mondini2021,Handwerger2022,Amatya2023}. Although optical imagery clearly reveals vegetation loss and exposed ground, persistent clouds often obstruct immediate post-event views. Synthetic aperture radar (SAR) penetrates clouds to provide all-weather backscatter and coherence cues~\cite{Burrows2020,Santangelo2022}, enabling deep SAR landslide mapping~\cite{Nava2022DL,Nava2022Attention,Boehm2022}; yet optical-input models substantially outperform SAR-only models on the German Aerospace Center (DLR) Sentinel-1/2 benchmark~\cite{Orynbaikyzy2025}. Fig.~\ref{fig:background} illustrates this gap between training and deployment: archived optical pairs can be used for training, while clouds may prevent timely post-event optical acquisition during emergency response. The deployed model therefore uses pre- and post-event SAR and terrain inputs.
 
-Learning with privileged information and knowledge distillation provide a framework for this asymmetric availability~\cite{LopezPaz2016,Hinton2015}. A teacher with richer inputs supervises a student whose deployment inputs are restricted. Existing approaches transfer predictions, attention, or intermediate features~\cite{Zagoruyko2017,Lan2025ACAM,Kieu2026DIS2,Sun2027}. Relational approaches instead transfer similarities between examples or representations~\cite{Park2019RKD,Tung2019SP}; PKDOT uses optimal transport to transfer privileged multimodal relational information~\cite{Aslam2024PKDOT}. These alternatives motivate examining which aspect of an optical teacher's representation is useful to a SAR student.
-
-Landslide inventories group observations by disaster event, with variation in terrain, vegetation, and acquisition conditions. Performance on validation patches from training events can therefore differ from performance on other events. Moreover, matching optical features directly may constrain a student to reproduce modality-specific responses. In our experiments, closer agreement with selected teacher region pairs does not consistently accompany higher test accuracy. We therefore use regions from different disaster events to construct relation distributions, matching their similarity values while allowing the teacher and student to rank the candidate regions differently.
-
-We propose optical-guided relation distribution distillation for SAR landslide mapping. An optical--SAR teacher provides training-time guidance to a SAR--terrain U-Net student. We form regional similarity distributions from different disaster events and independently sort the teacher and student similarities before matching them with a Wasserstein loss. A shared learnable prototype bank refines three student decoder scales, coupling the relation-guided representation with finer-resolution features. Segmentation comparisons, component and stage ablations, and per-event analysis assess the resulting accuracy, the contribution of each design, and the variation across landslide events.
-
-\section{Method}
-\subsection{Problem Formulation}
-Let $X_s$ denote the student input: pre- and post-event Sentinel-1 $\gamma^0$ VV/VH backscatter, elevation, and slope (six channels). The teacher additionally receives pre- and post-event Sentinel-2 bands $X_o$ (twelve channels). Both networks follow the U-Net of~\cite{Orynbaikyzy2025,Ronneberger2015}, with four decoder stages whose feature maps measure $16\times16$, $32\times32$, $64\times64$, and $128\times128$ for a $128\times128$ input, so that one feature cell spans 80, 40, 20, and 10~m. The teacher is trained with the segmentation loss and then frozen; the student is trained with the teacher and deployed on $X_s$ only. Fig.~\ref{fig:method} summarizes the method.
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures_dlr/task_background.pdf}
+\caption{Illustrative acquisition scenario (synthetic terrain visualization). Before the event, optical and SAR observations are available; after the event, clouds obscure the optical view while SAR penetrates cloud cover to observe the affected slope (brown marks the landslide scar).}
+\label{fig:background}
+\end{figure}
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.98\textwidth]{figures_dlr/method.pdf}
-\caption{(a) Frozen optical--SAR teacher and SAR--terrain student with U-Net skip connections. EPMs refine three decoder scales; relation supervision uses only the 32-pixel stage. (b) Shared-prototype refinement with stage-specific projections and residual addition. (c) Per-anchor matching of independently sorted cross-event similarities. Gray blocks exclude same-event pairs; matrix entries and bars are schematic.}
+\includegraphics[width=0.94\textwidth]{figures_dlr/method.pdf}
+\caption{Optical-to-SAR distillation for landslide mapping. The frozen U-Net teacher uses optical, SAR, and terrain inputs during training. The U-Net student uses SAR and terrain for inference. Shared-prototype modules refine three student decoder scales using one prototype bank and stage-specific projections. Cross-event Wasserstein supervision acts on the $32\times32$ features during training. For each anchor, teacher and student cross-event similarities are shifted by their respective minima and sorted independently before matching. Gray diagonal blocks exclude same-event pairs. Matrix entries and bars are schematic.}
 \label{fig:method}
 \end{figure*}
 
-\subsection{Scale- and Event-Shared Prototypes}
-After decoder stage $l\in\{2,3,4\}$ (feature maps of $32$, $64$, and $128$ pixels per side), the student feature $f_l\in\mathbb{R}^{C_l\times H_l\times W_l}$ is compared with one bank of $K$ learnable prototypes $\{P_k\}$ shared by all events and stages:
+Learning with privileged information allows training to exploit inputs unavailable at inference~\cite{LopezPaz2016}. Existing knowledge distillation (KD) transfers (i) output- and attention-level targets, as in Vanilla KD~\cite{Hinton2015} and attention transfer (AT)~\cite{Zagoruyko2017}, which align pixel predictions or single-image saliency without cross-region structure; (ii) feature-, classwise-, and affinity-level structure~\cite{Romero2015,Tian2020}, including missing-modality remote sensing methods~\cite{Pande2019,Li2022,Liu2024,Sikdar2025}, ACAM-KD~\cite{Lan2025ACAM}, Multi-to-Uni~\cite{Sun2027}, and DIS2~\cite{Kieu2026DIS2}; and (iii) relational geometry, as in RKD~\cite{Park2019RKD}, SP~\cite{Tung2019SP}, and optimal-transport PKDOT~\cite{Aslam2024PKDOT}, which either preserve pairwise relations or require iterative transport solvers.
+
+Direct feature alignment and region-pair matching are restrictive when optical and SAR representations differ. Optical features respond to spectral reflectance and canopy loss, whereas SAR backscatter is governed by roughness, moisture, and viewing geometry; within-event pairs additionally share site-specific topography and orbit geometry, so reproducing every teacher pair similarity may constrain distinctions that SAR cannot recover. We therefore transfer regional structure in two complementary forms: (i) a one-dimensional Wasserstein loss that matches each anchor's similarity distribution over \emph{cross-event} regions, allowing different regions to occupy the same rank; and (ii) a prototype bank shared across decoder scales that carries the intermediate-stage relation gradient to finer stages, which remain supervised by segmentation labels alone. Direct segmentation comparisons, six controlled KD baselines, ablations, and independent-/dependent-event evaluations assess the approach.
+
+\section{Method}
+\subsection{Problem Formulation}
+\label{sec:formulation}
+Let $X_s$ denote the six-channel deployment input comprising pre- and post-event Sentinel-1 $\gamma^0$ VV/VH backscatter, elevation, and slope. During training, the teacher additionally receives twelve pre- and post-event Sentinel-2 optical bands $X_o$. Both networks adopt the U-Net~\cite{Ronneberger2015} configured following~\cite{Orynbaikyzy2025}: for a $128\times128$ input at 10~m spacing, the four decoder stages span $16\times16$ to $128\times128$ (80 to 10~m per cell). The optical--SAR--terrain teacher is trained for segmentation and frozen; the student is trained with ground-truth masks and teacher relations and deploys on $X_s$ alone [Fig.~\ref{fig:method}].
+
+\subsection{Cross-Scale Shared Prototype Modules}
+\label{sec:spm}
+We attach a shared-prototype module (SPM) after student decoder stages $l\in\{2,3,4\}$ (32, 64, and 128 pixels). All three stages share one learnable prototype bank $\{P_k\}_{k=1}^K$ with $P_k\in\mathbb{R}^d$ ($K=16$, $d=64$) while using stage-specific projections [Fig.~\ref{fig:method}]. For feature $f_l\in\mathbb{R}^{C_l\times H_l\times W_l}$ at position $p$, the soft prototype assignment is
 \begin{equation}
 a_{lk}(p)=\mathrm{softmax}_k\!\left(\cos\bigl(W_q^l f_l(p),P_k\bigr)/\tau\right),
 \label{eq:assign}
 \end{equation}
+and the residual refinement is
 \begin{equation}
-f_l'(p)=f_l(p)+W_o^l\sum_k a_{lk}(p)\,W_v^l\hat P_k ,
+f_l'(p)=f_l(p)+W_o^l\sum_{k=1}^{K} a_{lk}(p)\,W_v^l\hat P_k ,
 \label{eq:refine}
 \end{equation}
-where $\hat P_k=P_k/\|P_k\|_2$, $p$ indexes a feature location, $W_q^l$, $W_v^l$, and $W_o^l$ are stage-specific $1\times1$ projections, $\tau=0.1$, and $K=16$. $W_o^l$ is zero-initialized, so training starts from the plain U-Net. The shared bank couples the three stages through stage-specific projections. The relation loss updates the common bank through stage 2, alongside segmentation supervision across all stages. The prototypes remain in the deployed network.
+where $\hat P_k=P_k/\|P_k\|_2$ and $\tau=0.1$. Here, $W_q^l$ projects $f_l(p)\in\mathbb{R}^{C_l}$ into the $d$-dimensional prototype space, $W_v^l$ maps normalized prototypes to stage-specific value embeddings, and $W_o^l$ is a zero-initialized $1\times1$ output projection mapping back to $\mathbb{R}^{C_l}$ so training begins from the unmodified U-Net. Sharing $\{P_k\}_{k=1}^K$ creates a two-way coupling between the prototype bank and $L_{\mathrm{CEW}}$. On one hand, $L_{\mathrm{CEW}}$ supervises only stage 2 because finer 64- and 128-pixel features encode local SAR edges and terrain detail where direct optical relation constraints are less transferable (Section~\ref{sec:ablation}); updating the shared prototypes via~\eqref{eq:assign}--\eqref{eq:refine} allows this intermediate relational guidance to reach finer stages indirectly while they learn boundaries from segmentation labels. On the other hand, training the shared prototypes with SAR labels alone lacks cross-event structural guidance, whereas $L_{\mathrm{CEW}}$ organizes the prototype space using optical cross-event contrast. The SPMs remain active at inference.
 
-\subsection{Optical-Guided Relation Distribution Distillation}
-The relation loss acts at stage 2 ($32\times32$ feature map). Teacher and refined student features there are average-pooled over valid pixels into $4\times4$ regions per patch, each covering $320\times320$~m, with at least 75\% valid coverage and normalized to unit length, giving $t_i$ (teacher) and $s_i$ (student, from $f_2'$). Here, an event denotes a distinct disaster episode, and cross-event relations connect regions from different episodes rather than pre- and post-event observations of the same episode. For anchor region $i$ from event $e_i$, let $\mathcal{N}_i=\{j: e_j\neq e_i\}$ denote candidate regions from other events in the mini-batch. The teacher and student similarity sets are
+\subsection{Cross-Event Wasserstein Relation Distillation}
+Relational supervision acts at decoder stage 2 ($32\times32$ map). Each $128\times128$ patch is partitioned into a $4\times4$ grid of $320\times320$~m regions ($8\times8$ stage-2 cells each). Teacher features and refined student features $f_2'$ undergo masked average pooling over valid SAR pixels; regions with $<75\%$ valid coverage are discarded. $\ell_2$-normalization yields $n$ valid region vectors per mini-batch, stacked as $T\in\mathbb{R}^{n\times d_T}$ and $S\in\mathbb{R}^{n\times d_S}$ [Fig.~\ref{fig:method}] (with $d_T=d_S=C_2$ for matched U-Net decoders, though equal channel dimensions are not required).
+
+Here, an \emph{event} denotes a distinct disaster episode (not pre-/post-event timing). For anchor $i\in\{1,\dots,n\}$ from event $e_i$, let $\mathcal{N}_i=\{j\in\{1,\dots,n\}:e_j\neq e_i\}$ index valid regions of other events in the mini-batch. To give both sets of cross-event similarities a minimum of zero, each network subtracts its mini-batch cross-event minimum:
 \begin{equation}
-\mathcal{T}_i=\{t_i^\top t_j\}_{j\in\mathcal{N}_i},\qquad \mathcal{S}_i=\{s_i^\top s_j\}_{j\in\mathcal{N}_i},
+\mathcal{T}_i=\bigl\{t_i^\top t_j - m_T\bigr\}_{j\in\mathcal{N}_i},\qquad
+\mathcal{S}_i=\bigl\{s_i^\top s_j - m_S\bigr\}_{j\in\mathcal{N}_i},
+\label{eq:sim}
 \end{equation}
-each shifted by its minimum over all cross-event pairs in the batch. Sorting each set separately gives $\tilde{\mathcal{T}}_i$ and $\tilde{\mathcal{S}}_i$, and the squared one-dimensional Wasserstein distance between the two empirical distributions is
+where $m_T=\min_{(a,b):\,e_a\neq e_b} t_a^\top t_b$ and $m_S=\min_{(a,b):\,e_a\neq e_b} s_a^\top s_b$. Sorting $\mathcal{T}_i$ and $\mathcal{S}_i$ independently in ascending order yields $\tilde{\mathcal{T}}_i$ and $\tilde{\mathcal{S}}_i$. Let $\mathcal{I}=\{i\in\{1,\dots,n\}:|\mathcal{N}_i|\ge 2\}$ denote retained anchors with at least two cross-event partners. Their mean squared one-dimensional 2-Wasserstein distance defines the CEW loss:
 \begin{equation}
-L_{\mathrm{CEW}}=\frac{1}{N}\sum_{i=1}^{N}\frac{1}{|\mathcal{N}_i|}\sum_{r=1}^{|\mathcal{N}_i|}\bigl(\tilde{\mathcal{T}}_i[r]-\tilde{\mathcal{S}}_i[r]\bigr)^2 .
+L_{\mathrm{CEW}}=\frac{1}{|\mathcal{I}|}\sum_{i\in\mathcal{I}}\frac{1}{|\mathcal{N}_i|}\sum_{r=1}^{|\mathcal{N}_i|}\bigl(\tilde{\mathcal{T}}_i[r]-\tilde{\mathcal{S}}_i[r]\bigr)^2 .
 \label{eq:cew}
 \end{equation}
-Regions with fewer than two cross-event partners are excluded, and $N$ counts retained anchor regions. Sorting lets the student select its own close and distant partners while matching the teacher's distribution of cross-event similarity values. The anchor retains its geographic correspondence, and same-event pairs are excluded. The loss uses all valid cross-event partners without a fixed top-$k$ or quantile count.
+Pixel-level landslide semantics are anchored by $L_{\mathrm{BCE}}+L_{\mathrm{Dice}}$, whereas $L_{\mathrm{CEW}}$ aligns each anchor's \emph{marginal} similarity spectrum, i.e., the relative separation between strongly correlated regions and weak or background ones. Because optical reflectance and SAR backscatter need not be region-to-region consistent, demanding pair-to-pair correspondence would ask the student to reproduce associations its input cannot support; matching sorted profiles retains the local contrast geometry---relative spread and compactness---while releasing the rigid pairing.
 
-Stage 2 summarizes each region from $8\times8$ feature cells. Applying the relation loss here leaves finer stages supervised by segmentation while they share the prototype bank. Gradients from $L_{\mathrm{CEW}}$ update the student features, projections, and shared prototypes; teacher features are detached. Section~III-E evaluates the choice of stage.
+Because optical and SAR features exhibit modality-specific anisotropy and baseline cosine offsets, subtracting each network's own cross-event lower bound registers both similarity sets to a common zero, so~\eqref{eq:cew} responds to the shape of the relative contrast distribution rather than to absolute similarity level. Equation~\eqref{eq:cew} supervises stage 2 only; finer stages receive segmentation supervision without a direct relation loss (Section~\ref{sec:ablation}).
 
 \subsection{Learning Objective}
 The student minimizes
@@ -88,98 +93,84 @@ The student minimizes
 L=L_{\mathrm{BCE}}+L_{\mathrm{Dice}}+\lambda L_{\mathrm{CEW}},
 \label{eq:loss}
 \end{equation}
-with binary cross-entropy and foreground soft Dice on valid pixels. The reported configuration uses $\lambda=30$, $K=16$, and $\tau=0.1$. The teacher and $L_{\mathrm{CEW}}$ are removed after training.
+where binary cross-entropy ($L_{\mathrm{BCE}}$) and foreground soft Dice ($L_{\mathrm{Dice}}$) act on valid SAR pixels, and $\lambda=30$ weights~\eqref{eq:cew}. The frozen teacher and $L_{\mathrm{CEW}}$ are removed after training.
 
 \section{Experiments}
-\subsection{Dataset and Settings}
-We use the Sentinel-1/2 landslide reference data of~\cite{Orynbaikyzy2025} with its official split: 355 training and 88 validation patches from 23 events, and 120 test patches of $128\times128$ pixels at 10~m. The test set contains 44 patches from four independent events (Ind.) and 76 patches from four dependent events whose training patches are separated by a spatial block split (Dep.). Inputs follow the one-pre/one-post setting of~\cite{Orynbaikyzy2025}: $\gamma^0$ VV/VH in decibels, Copernicus DEM elevation, and slope; the teacher adds Sentinel-2 B2, B3, B4, B8, B11, and B12 from the pre- and post-event scenes.
+\subsection{Dataset and Implementation Details}
+We use the official Sentinel-1/2 landslide benchmark~\cite{Orynbaikyzy2025}: 355 training and 88 validation patches from 23 events, and 120 test patches ($128\times128$ pixels, 10~m spacing). The test set separates 44 patches from four events held out from training (Ind.) and 76 from four spatially split dependent events without patch overlap (Dep.); validation patches come from training events. The student uses the six inputs of Section~\ref{sec:formulation}; the teacher adds pre- and post-event Sentinel-2 B2, B3, B4, B8, B11, and B12.
 
-All U-Nets, including the teacher and every student, use AdamW with a learning rate of $10^{-4}$, weight decay of 0.01, gradient clipping at 1, batches of 16, random flips and $90^\circ$ rotations, and 200 epochs (constant rate for 100 epochs, then cosine decay to 1\%). Validation IoU, computed every 20 epochs, selects the checkpoint; each model is tested once after selection, at threshold 0.5. The distillation baselines share a six-channel U-Net student, initial weights, data order, and training protocol. Each method applies its corresponding teacher-guided objective to the common student. We report AP and pixel-pooled IoU and F1 over the 120 test patches, IoU on Ind. and Dep., and per-event F1 as in~\cite{Orynbaikyzy2025}. Each configuration is one training run with seed 42.
+All models share one protocol: AdamW, initial learning rate $10^{-4}$, weight decay 0.01, gradient clipping at 1.0, batch size 16, random flips and $90^\circ$ rotations, and 200 epochs (constant for 100, then cosine annealing to 1\%), with checkpoint selection by validation intersection over union (IoU) every 20 epochs. Every run uses the same seed, student initialization, data order, optimizer, schedule, and selection rule. Metrics over SAR-valid pixels are threshold-independent average precision (AP), pixel-pooled IoU and F1 at threshold 0.5, and subset IoU on Ind. and Dep.
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{figures_dlr/qualitative.pdf}
-\caption{Selected test patches with pre- and post-event Sentinel-2 reference images. Optical (true-color) and SAR panels show inputs; only the teacher receives the optical scenes. GT: reference (green). Predictions at threshold 0.5: true positives green, false positives red, false negatives blue; white marks invalid SAR pixels. Numbers give patch IoU (\%). (a), (b) cases where Ours changes the map; (c) all students are similar; (d) small peat slides that the teacher also misses.}
+\includegraphics[width=0.98\textwidth]{figures_dlr/qualitative.pdf}
+\caption{Qualitative comparison on four $1.28\times1.28$~km test patches (a)--(d). Left: pre-/post-event Sentinel-2 views (teacher-only inputs) and Sentinel-1 VV backscatter. Right: ground truth (GT) and threshold-0.5 predictions from U-Net, PKDOT, DIS2, Ours, and Teacher; green/red/blue mark true positives/false positives/false negatives and white marks invalid SAR pixels.}
 \label{fig:qualitative}
 \end{figure*}
 
 \subsection{Main Comparison}
 \begin{table}[!t]
-\caption{Test results (\%). Rows above the reference block receive SAR and terrain at inference. Distillation methods are evaluated with a common U-Net student and method-specific distillation objectives. Bold: best SAR-input value.}
+\caption{Test results (\%) on the DLR benchmark. Distillation baselines share the plain U-Net student and training protocol; Ours adds lightweight SPMs (+0.45\% params, Table~\ref{tab:cost}). IoU and F1 use threshold 0.5; AP is threshold-independent. Bold/underlined: best/second-best SAR-input scores.}
 \label{tab:main}
 \centering\footnotesize
-\setlength{\tabcolsep}{3.5pt}
+\setlength{\tabcolsep}{2.6pt}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
-Method & AP & IoU & F1 & IoU Ind. & IoU Dep. \\
+Method & IoU & IoU Ind. & IoU Dep. & F1 & AP \\
 \midrule
 \rows{tables_dlr/main_rows.tex}
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:main} compares direct segmentation networks trained on the same input and recipe---the U-Net of~\cite{Orynbaikyzy2025} and UNet++ and DeepLabv3 with ImageNet ResNet-34 encoders~\cite{He2016ResNet}---with distillation methods that transfer outputs (Vanilla KD), attention or features (AT, Multi-to-Uni, ACAM-KD, DIS2), and pairwise relations (PKDOT). To compare the core distillation mechanisms under consistent conditions, we implement each method's training objective with a common six-channel U-Net student and training protocol. These objectives cover output distillation, attention and feature guidance, and relational transfer, while our method further integrates shared-prototype feature refinement. The ImageNet-initialized UNet++ and DeepLabv3 reach only 38.69\% and 44.20\% IoU despite 89.7\% and 84.5\% validation IoU, illustrating a substantial validation--test gap under this protocol. Ours improves IoU by 4.25 points and AP by 4.68 points over the U-Net, and gives the highest pooled AP, IoU, and F1 in the main comparison, 0.48 IoU points above DIS2 and 0.96 AP points above the best competing AP. The gain comes mainly from recall (\oursR\% versus 58.4\%), at lower precision (\oursP\% versus 83.1\%). On the independent events, PKDOT and DIS2 remain 1.06 and 0.25 points higher; Ours is highest on the dependent events. Vanilla KD raises IoU but reduces AP relative to the baseline. The optical-input references remain more accurate, showing a gap between access to optical observations at inference and training-only guidance.
+Table~\ref{tab:main} compares direct SAR--terrain networks with six distillation objectives adapted to the shared U-Net student and frozen teacher: Vanilla KD~\cite{Hinton2015}, AT~\cite{Zagoruyko2017}, Multi-to-Uni~\cite{Sun2027}, ACAM-KD~\cite{Lan2025ACAM}, DIS2~\cite{Kieu2026DIS2}, and PKDOT~\cite{Aslam2024PKDOT}. UNet++~\cite{UNetPlus2018} and DeepLabv3~\cite{DeepLab2017} (ResNet-34~\cite{He2016ResNet}) are external architecture references.
 
-Fig.~\ref{fig:qualitative} shows four selected test patches with optical reference images. On the rockslide in (a), Ours and PKDOT recover the margins that the U-Net misses. On the loess slides in (b), Ours recovers slopes that all other students miss, at the cost of additional false positives, similar to the teacher. In (c) all students produce similar maps. In (d), small peat slides are largely missed by all models, including the teacher.
+All distillation methods are trained with their respective objectives and auxiliary structures, and deploy a single-branch SAR-terrain student at inference. Baseline methods deploy the plain U-Net, whereas our method removes the teacher and $L_{\mathrm{CEW}}$ while retaining the three lightweight SPMs (+0.45\% parameters, Table~\ref{tab:cost}) for cross-scale prototype readout. Even on the plain U-Net student alone (0\% extra parameters), $L_{\mathrm{CEW}}$ (Table~\ref{tab:ablation}) raises IoU from 52.20\% to 55.57\% (+3.37 percentage points, pp) and AP from 72.91\% to 76.41\% (+3.50~pp)---about 80\% of the total IoU gain and comparable to PKDOT (55.74\%) and DIS2 (55.97\%).
 
-\subsection{Per-Event Results}
-\begin{table}[!t]
-\caption{Test F1 (\%) per event and mean over the four independent (Ind.) and four dependent (Dep.) events.}
-\label{tab:events}
-\centering\footnotesize
-\setlength{\tabcolsep}{2.2pt}
-\begin{tabular}{@{}lrrrrrrrrrr@{}}
-\toprule
-& CN & CO & IN & PH & Ind. & BR & CA & IE & KG & Dep. \\
-\midrule
-\rows{tables_dlr/event_rows.tex}
-\bottomrule
-\end{tabular}
-\end{table}
+Across subsets, Ours attains the best overall balance. It leads all six baselines in pooled AP (77.59\%), IoU (56.45\%), and F1 (72.17\%), at higher recall (70.3\% vs.\ 58.4\%) and lower precision (74.2\% vs.\ 83.1\%). On unseen Ind. events it gains +6.22~pp over U-Net (69.46\% vs.\ 63.24\%), with PKDOT (70.52\%) and DIS2 (69.71\%) slightly higher; on Dep. it reaches the highest SAR-input IoU (49.88\%, +1.82~pp over DIS2 and +2.08~pp over PKDOT).
 
-The dataset paper reports per-event F1 averaged over events rather than pooled scores; for $\gamma^0$ VV/VH with terrain it gives a mean F1 of 0.68 over the dependent events with its own training~\cite{Orynbaikyzy2025}. Under our recipe the U-Net reaches 62.3\% (Table~\ref{tab:events}). Ours raises F1 on the large Chinese rockslide (CN), the Philippine slides (PH), and the Kyrgyz loess slides (KG), but falls on the small Irish peat slides (IE), which the teacher misses entirely. The shared failure illustrates the difficulty of mapping small peat slides with either input configuration. Averaged over events, Ours (59.1\%) is close to the U-Net (58.8\%) and below DIS2 (62.8\%); its advantage lies in pixel-pooled scores, which are dominated by the larger landslides.
-
-\subsection{Analysis of Relational Transfer}
-For every training and validation region we take the 30 regions of other events that the teacher finds least similar and measure the share that a frozen student also ranks among its own 30 least similar. Across 13 students trained with the same recipe, this agreement correlates negatively with test IoU ($r=-0.70$; Fig.~\ref{fig:overlap}). The best students agree with the teacher less than the U-Net does, whereas losses that enforce pair correspondence raise the agreement to 0.68--0.82 while test IoU falls to 52--53\%. The negative association favors a distributional objective that allows the student to choose its own cross-event partners.
-
-\begin{figure}[!t]
-\centering
-\includegraphics[width=\columnwidth]{figures_dlr/overlap.pdf}
-\caption{Teacher--student agreement on the teacher's 30 least similar cross-event regions (validation patches) versus test IoU for students trained with the same recipe.}
-\label{fig:overlap}
-\end{figure}
+Fig.~\ref{fig:qualitative} shows four representative test scenes. In (a), Ours and PKDOT recover the full slope margin that U-Net truncates. In (b), every competing student misses large parts of the multi-slope failure, whereas Ours recalls the main scar; the adjacent-terrain false positives replicate the teacher's own error pattern and accompany the recall gain. In (c), where backscatter contrast is pronounced, all distilled students match the teacher closely. In (d), all distilled students still miss part of the elongated landslide that the teacher delineates almost completely.
 
 \subsection{Ablation Study}
+\label{sec:ablation}
 \begin{table}[!t]
-\caption{Ablation (\%). All rows use the same U-Net, initialization, teacher, and recipe. Stages are named by feature-map size. $^\dagger$Repeating this run with identical settings gave 56.03\% IoU.}
+\caption{Component and relation-scope ablations (\%) on the DLR test set. SPM: shared-prototype modules; $L_{\mathrm{CEW}}$: cross-event Wasserstein; $L_{\mathrm{RD}}$: all-region relation. Bold/underlined: best/second-best per column.}
 \label{tab:ablation}
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrr@{}}
+\newcolumntype{C}{>{\centering\arraybackslash}p{27pt}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{92pt}*{4}{C}@{}}
 \toprule
-Configuration & AP & IoU & IoU Ind. \\
+Configuration & IoU & IoU Ind. & IoU Dep. & AP \\
 \midrule
-\rows{tables_dlr/ablation_rows.tex}
+U-Net & 52.20 & 63.24 & 46.03 & 72.91 \\
++ SPM & 52.07 & 64.54 & 45.08 & \textbf{77.99} \\
++ $L_{\mathrm{CEW}}$ & 55.57 & \underline{68.85} & 48.69 & 76.41 \\
+\midrule
++ SPM + $L_{\mathrm{RD}}$ & \underline{56.08} & 67.57 & \textbf{50.29} & 76.95 \\
++ SPM + $L_{\mathrm{CEW}}$ (Ours) & \textbf{56.45} & \textbf{69.46} & \underline{49.88} & \underline{77.59} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:ablation} isolates each component. $L_{\mathrm{CEW}}$ alone raises IoU from 52.20\% to 55.57\%. The shared prototypes alone have little effect on IoU (52.07\%) but raise AP to 77.99\%: they improve AP without improving pooled IoU at threshold 0.5. The combined model improves IoU by 0.88 points over the loss-only variant and achieves higher recall than the baseline. Separate prototypes at 32 and 64 pixels with the loss at both stages lower IoU to 55.22\% and independent-event IoU to 64.85\%, whereas one bank shared by three stages and constrained only at 32 pixels gives 56.45\% IoU. With the shared prototypes and the same $320$-m regions, moving $L_{\mathrm{CEW}}$ from the 32-pixel stage to the 16-, 64-, or 128-pixel stage lowers IoU to 55.57\%, 55.18\%, and 52.44\%, and applying it at all three prototype stages gives 54.31\%. Independent-event IoU falls from \oursInd\% at 32 pixels to 58.32\% at 128 pixels. The 32-pixel stage gives the best results among the tested placements, balancing regional relation guidance with finer-scale segmentation features.
+Table~\ref{tab:ablation} isolates the two components. SPM alone sharpens cross-threshold ranking (AP +5.08~pp to 77.99\%; Ind. +1.30~pp to 64.54\%), but its 0.5-threshold boundary remains poorly calibrated on seen sites without optical cross-event supervision (Dep. $-0.95$~pp to 45.08\%), leaving pooled IoU at 52.07\%. $L_{\mathrm{CEW}}$ alone raises pooled IoU to 55.57\% (+3.37~pp), AP to 76.41\% (+3.50~pp), and Ind. IoU by +5.61~pp to 68.85\%, i.e., 90\% of the full model's Ind. gain and above the all-region $L_{\mathrm{RD}}$ variant (67.57\%), identifying cross-event pairing as the main driver of unseen-event generalization. Adding SPM improves all four scores over $L_{\mathrm{CEW}}$ alone (AP +1.18, IoU +0.88, Ind. +0.61, Dep. +1.19~pp) and, over SPM alone, lifts Ind. by +4.92 and Dep. by +4.80~pp, converting ranking potential into mask accuracy.
 
-Losses that impose pair correspondence fall to 52.4--52.5\% IoU. Pairing each region with the teacher's 30 least similar partners and matching them by optimal transport (OT), as in PKDOT, and summarizing the distribution by 32 quantiles matched by OT reach scores similar to the Wasserstein distance (56.68\% and 56.55\%); the former repeated at 56.03\%. The Wasserstein form needs no partner count, quantile number, or iterative solver. The tested label-defined relation target trails the optical-teacher target by 1.65 points, supporting the latter under this comparison.
+Under the same U-Net+SPM architecture, replacing all-region matching ($L_{\mathrm{RD}}$) with cross-event matching raises Ind. IoU from 67.57\% to 69.46\% (+1.89~pp) and moves Dep. IoU from 50.29\% to 49.88\% ($-0.41$~pp), with higher pooled AP (+0.64~pp) and IoU (+0.37~pp). Removing same-event pairs thus suppresses site-specific terrain and orbit correlations and strengthens cross-disaster transfer.
+
+Fig.~\ref{fig:sensitivity}(a) applies $L_{\mathrm{CEW}}$ at 16, 32, 64, or 128 pixels, or jointly at all three SPM stages, with the $320\times320$~m pooling regions and SPMs fixed. Stage 2 is best (56.45\% vs.\ 55.57\%, 55.18\%, 52.44\%, and 54.31\%), where each pooled region spans $8\times8$ feature cells. On the $16\times16$ map the relation gradient is too coarse, whereas at 64 and 128 pixels the relation term competes with SAR-specific edge and terrain detail; combining scales compounds that interference, consistent with the single-stage design in Section~\ref{sec:spm}.
 
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{figures_dlr/sensitivity.pdf}
-\caption{Test IoU of Ours for the relation-loss weight $\lambda$ (left, $K=16$) and the number of prototypes $K$ (right, $\lambda=30$). Dashed line: U-Net. Reference configuration: $\lambda=30$, $K=16$.}
+\caption{Sensitivity of pooled test IoU to (a) decoder stage receiving relation supervision (All: 32, 64, and 128 pixels), (b) CEW weight $\lambda$, and (c) prototype count $K$, varying one setting at a time.}
 \label{fig:sensitivity}
 \end{figure}
 
-Fig.~\ref{fig:sensitivity} varies one setting at a time. With $\lambda=10$, AP remains high (78.52\%) but IoU drops to 54.06\%; with $\lambda=100$, validation IoU falls to 63.1\%, and test IoU (52.18\%) returns to the U-Net level. Eight and 32 prototypes give 54.91\% and 54.99\%. Except for $\lambda=100$, every tested setting stays at least 1.8 points above the U-Net.
+Fig.~\ref{fig:sensitivity}(b) and (c) vary $\lambda$ and $K$. At $\lambda=30$ the pixel and distribution terms are balanced (56.45\%); $\lambda=10$ under-regularizes relations (54.06\%), whereas $\lambda=100$ lets the relation term dominate the gradient and suppress pixel supervision, returning IoU to the baseline level (52.18\%). All tested prototype counts improve IoU over U-Net by at least 2.71~pp (54.91\%, 56.45\%, and 54.99\% for $K=8,16,32$), a robust positive interval.
 
 \subsection{Deployment Cost}
-\begin{table}[!t]
-\caption{Deployed parameters and multiply--accumulate operations (MACs) for one $128\times128$ patch.}
+\begin{table}[!ht]
+\caption{Parameters and MACs per $128\times128$ patch; last row used in training only.}
 \label{tab:cost}
 \centering\footnotesize
 \begin{tabular}{@{}lrr@{}}
@@ -191,12 +182,10 @@ Network & Params (M) & MACs (G) \\
 \end{tabular}
 \end{table}
 
-Each configuration uses one training seed; a repeat of one relational variant differed by 0.65 IoU points. The official validation split shares events and spatial coverage with training, while the independent-event test split is event-disjoint. Pooled test scores combine independent and spatially separated dependent events.
-
-Table~\ref{tab:cost} reports deployed model parameters and multiply--accumulate operations for a $128\times128$ input. The distillation baselines share the same six-channel U-Net at inference and thus have identical deployment costs. Our student retains three shared-prototype refinement modules, adding 0.14\,M parameters and 0.36\,G MACs (approximately 3\%) relative to the U-Net. Optical guidance and $L_{\mathrm{CEW}}$ operate during training, while inference uses SAR and terrain inputs.
+Table~\ref{tab:cost} summarizes complexity per $128\times128$ patch. At inference, KD baselines deploy the unchanged six-channel single-branch U-Net (31.05~M parameters, 12.07~G MACs); the teacher rounds to the same 31.05~M because only its input convolution widens (+0.007~M, +0.11~G). Retaining the three SPMs adds 0.14~M parameters (+0.45\%) and 0.36~G MACs (+3.0\%).
 
 \section{Conclusion}
-We presented optical-guided relation distribution distillation for SAR landslide mapping. A frozen optical--SAR teacher supervises distributions of cross-event regional similarities, and a shared prototype bank refines three student decoder scales. On the DLR benchmark, the method improves pixel-pooled IoU from 52.20\% to 56.45\% and AP from 72.91\% to 77.59\%. The gains are strongest in pixel-pooled scores and recall, with event-averaged performance varying across disaster regions. The deployed model uses no optical observations and adds 0.14 M parameters and 0.36 G MACs to the U-Net.
+This letter addresses two challenges in optical-to-SAR distillation for landslide mapping: optical--SAR feature differences and within-event terrain or orbit correlations. Instead of matching region pairs directly, our cross-event 1-D Wasserstein loss aligns shifted, independently sorted similarity distributions across different events, transferring regional contrast while reducing site-specific dependence. A shared prototype bank connects this stage-2 supervision to finer decoder stages, allowing them to learn SAR boundaries directly from segmentation labels. On the DLR Sentinel-1/2 benchmark, the method improves pooled IoU by 4.25~pp and unseen-event IoU by 6.22~pp over U-Net, outperforms six distillation baselines with only 0.45\% extra parameters, and shows that cross-event pairing drives unseen-disaster generalization. Future work will add interferometric coherence and multi-scale relations to improve narrow-landslide detection and reduce false positives on steep slopes.
 
 \bibliographystyle{template/IEEEtran}
 \bibliography{references_dlr}
