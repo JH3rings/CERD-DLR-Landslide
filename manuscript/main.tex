@@ -110,13 +110,13 @@ All models share one protocol: AdamW, initial learning rate $10^{-4}$, weight de
 
 \subsection{Main Comparison}
 \begin{table}[!t]
-\caption{Test results (\%) on the DLR benchmark. Distillation baselines share the plain U-Net student and training protocol; Ours adds lightweight SPMs (+0.45\% params, Table~\ref{tab:cost}). IoU and F1 use threshold 0.5; AP is threshold-independent. Bold/underlined: best/second-best SAR-input scores.}
+\caption{Test results (\%) on the DLR benchmark. Distillation baselines share the plain U-Net student and training protocol; Ours adds lightweight SPMs (+0.45\% params, Table~\ref{tab:cost}). IoU and F1 use threshold 0.5; AP is threshold-independent. Ind./Dep.: IoU on the independent (held-out) and dependent (spatially split) event subsets. Bold/underlined: best/second-best SAR-input scores.}
 \label{tab:main}
 \centering\footnotesize
 \setlength{\tabcolsep}{2.6pt}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
-Method & IoU & IoU Ind. & IoU Dep. & F1 & AP \\
+Method & IoU & Ind. & Dep. & F1 & AP \\
 \midrule
 \rows{tables_dlr/main_rows.tex}
 \bottomrule
@@ -134,14 +134,14 @@ Fig.~\ref{fig:qualitative} shows four representative test scenes. In (a), Ours a
 \subsection{Ablation Study}
 \label{sec:ablation}
 \begin{table}[!t]
-\caption{Component and relation-scope ablations (\%) on the DLR test set. SPM: shared-prototype modules; $L_{\mathrm{CEW}}$: cross-event Wasserstein; $L_{\mathrm{RD}}$: all-region relation. Bold/underlined: best/second-best per column.}
+\caption{Component and relation-scope ablations (\%) on the DLR test set. SPM: shared-prototype modules; $L_{\mathrm{CEW}}$: cross-event Wasserstein; $L_{\mathrm{RD}}$: all-region relation. Ind./Dep. as in Table~\ref{tab:main}. Bold/underlined: best/second-best per column.}
 \label{tab:ablation}
 \centering\footnotesize
 \setlength{\tabcolsep}{4pt}
 \newcolumntype{C}{>{\centering\arraybackslash}p{27pt}}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{92pt}*{4}{C}@{}}
 \toprule
-Configuration & IoU & IoU Ind. & IoU Dep. & AP \\
+Configuration & IoU & Ind. & Dep. & AP \\
 \midrule
 U-Net & 52.20 & 63.24 & 46.03 & 72.91 \\
 + SPM & 52.07 & 64.54 & 45.08 & \textbf{77.99} \\
