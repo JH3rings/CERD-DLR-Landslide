@@ -1,10 +1,10 @@
 # Cross-event optical relation distillation for SAR landslide mapping
 
-Optical imagery is used **only during training** to improve a landslide mapper
-that receives SAR backscatter and terrain at inference (DLR Sentinel-1/2
-benchmark, official split).
-
-This is the current manuscript and experiment repository. The latest Haiti paper is preserved separately in [cocd-haiti-grsl-paper](https://github.com/JH3rings/cocd-haiti-grsl-paper).
+This repository accompanies the paper *Optical-Guided Cross-Event Relation
+Distribution Distillation for SAR Landslide Mapping*, evaluated on the DLR
+Sentinel-1/2 benchmark (official split). Optical imagery is used **only during
+training** to improve a landslide mapper that receives SAR backscatter and
+terrain at inference.
 
 - **Paper:** [manuscript/main.tex](manuscript/main.tex).
 - **Five-page PDF:** [manuscript/GRSL_final.pdf](manuscript/GRSL_final.pdf).
